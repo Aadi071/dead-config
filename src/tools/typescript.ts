@@ -335,6 +335,7 @@ class TypeScriptConfig implements OpenConfig {
     if (inherited !== undefined && JSON.stringify(inherited) === JSON.stringify(value)) {
       return { verdict: "repeats", reason: `${this.#extended()} already sets the same value` };
     }
+    if (await this.#setAgain(name, original, without)) return { verdict: "no effect", reason: "Every config that extends this one sets it again" };
     if (!probe) return { verdict: "unknown", reason: "Nothing changed here. There is no test file for this setting, so that is not enough to call it unused" };
     const other = typeof value === "boolean" ? !value : probe.other.find((one) => JSON.stringify(one) !== JSON.stringify(value));
     if (other === undefined) return { verdict: "unknown", reason: "Nothing changed here. The test file does not cover this value" };
@@ -350,6 +351,14 @@ class TypeScriptConfig implements OpenConfig {
     }
     const { rank: _rank, ...look } = looks.sort((one, two) => one.rank - two.rank)[0]!;
     return look;
+  }
+
+  /** Whether this file is only a base, and all configs that build on it have the same value without the line. */
+  async #setAgain(name: string, original: string, without: string): Promise<boolean> {
+    if (this.#members.includes(this.#context.file)) return false;
+    const values = (target: string): Promise<(string | undefined)[]> => this.#withMembers(target, async (config) => JSON.stringify(merge(config).options[name]));
+    const [on, off] = [await values(original), await values(without)];
+    return on.length > 0 && on.every((value, i) => value !== undefined && value === off[i]);
   }
 
   #extended(): string {
@@ -429,6 +438,8 @@ class TypeScriptConfig implements OpenConfig {
 
   /** The line without which the test ends in another way. */
   async #find(name: string, differs: (text: string) => Promise<boolean>): Promise<string | undefined> {
+    // A base that is only used through others says nothing when it is tested by itself.
+    if (!this.#members.includes(this.#context.file)) return undefined;
     const own = new Set(this.settings.map((setting) => setting.name));
     if (parseLoose(this.#text).extends) own.add("extends");
     const found = await Promise.all(DECIDING.filter((one) => one !== name && own.has(one)).map(async (one) => ((await differs(this.#change(this.#text, one, undefined))) ? one : undefined)));

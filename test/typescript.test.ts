@@ -73,6 +73,16 @@ describe("configs that build on others", () => {
     expect(result(report, "noUnusedLocals")).toMatchObject({ verdict: "repeats", reason: "./base.json already sets the same value" });
   });
 
+  // Found with interceptors, where the reason was another setting that has nothing to do with it.
+  test("a line in a base that every other config sets again", async () => {
+    const base = { compilerOptions: { module: "nodenext", moduleResolution: "nodenext", types: ["one"], strict: true, noImplicitReturns: true } };
+    const own = { ...FAST, module: "preserve", moduleResolution: "bundler" };
+    const files = { ...CODE, "tsconfig.base.json": base, "tsconfig.json": tsconfig(own, { extends: "./tsconfig.base.json" }), "tsconfig.build.json": tsconfig(own, { extends: "./tsconfig.base.json" }) };
+    const report = await run(repo(files), "tsconfig.base.json");
+    expect(verdicts(report)).toEqual({ module: "no effect", moduleResolution: "no effect", types: "no effect", strict: "repeats", noImplicitReturns: "protects" });
+    for (const name of ["module", "moduleResolution", "types"]) expect(result(report, name).reason).toBe("Every config that extends this one sets it again");
+  });
+
   test("a line is needed when only a config that extends this one needs it", async () => {
     const files = { ...CODE, "web/b.ts": "export function f(n) { return n; }\n", "web/tsconfig.json": { extends: "../tsconfig.json", include: ["."] }, "tsconfig.json": tsconfig({ noImplicitAny: false, ...FAST }) };
     const only = ["noImplicitAny"];
