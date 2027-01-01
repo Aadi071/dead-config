@@ -30,6 +30,7 @@ Name several codes when versions of TypeScript differ: `// error TS2307, TS2882`
 | `// other: ["es2015", "esnext"]` | Values to compare with. Needed for everything that is not `true` or `false` |
 | `// needs: {"declaration": true}` | Settings that the effect depends on |
 | `// keep: A reason` | Why the line is useful even when no code depends on it |
+| `// project: What new code may need it for` | For settings that name files or packages of the project, such as `paths`. The test cannot use those, so when nothing changed, the result is "not used yet" |
 | `// @file more/b.ts` | The lines below it are another file. Start it with `// not listed` when only an import should load it |
 
 ## Use it

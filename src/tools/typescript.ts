@@ -383,6 +383,7 @@ class TypeScriptConfig implements OpenConfig {
     }
     if (await this.#setAgain(name, original, without)) return { verdict: "no effect", reason: "Every config that extends this one sets it again" };
     if (!probe) return { verdict: "unknown", reason: "Nothing changed here. There is no test file for this setting, so that is not enough to call it unused" };
+    if (probe.project) return this.#lookAtProject(probe, value, inherited !== undefined);
     const other = typeof value === "boolean" ? !value : probe.other.find((one) => JSON.stringify(one) !== JSON.stringify(value));
     if (other === undefined) return { verdict: "unknown", reason: "Nothing changed here. The test file does not cover this value" };
 
@@ -402,6 +403,16 @@ class TypeScriptConfig implements OpenConfig {
     }
     const { rank: _rank, ...look } = looks.sort((one, two) => one.rank - two.rank)[0]!;
     return look;
+  }
+
+  /** Nothing changed without the line, so nothing here uses what it names. Only an empty value can be tried. */
+  async #lookAtProject(probe: Probe, value: unknown, inherited: boolean): Promise<Look> {
+    if (!inherited && typeof value === "object" && value !== null && !Object.keys(value).length) {
+      const [bare, set] = await Promise.all([this.#minimal(probe, {}), this.#minimal(probe, { [probe.setting]: value })]);
+      if (bare && bare.seen === set?.seen) return { verdict: "repeats", reason: `TypeScript ${this.version} does the same without it` };
+      return { verdict: "protects", reason: "Nothing changed here, but it changes how other code is compiled" };
+    }
+    return { verdict: "not used yet", reason: `Nothing in this project needs it. ${probe.project}` };
   }
 
   /** A test in a config that builds on a copy of the target. */
@@ -464,10 +475,10 @@ class TypeScriptConfig implements OpenConfig {
 
   /** The test in a config with only this setting. */
   #minimal(probe: Probe, options: Options): Promise<{ seen: string } | undefined> {
-    const dir = path.join(this.#context.temporary, "minimal");
-    fs.mkdirSync(dir, { recursive: true });
+    // Next to the test, where TypeScript finds the packages of the test.
+    const dir = this.#write(probe);
     const write = (_original: string, text: string): string => {
-      const file = path.join(dir, `${++this.#runs}.json`);
+      const file = path.join(dir, `minimal-${++this.#runs}.json`);
       fs.writeFileSync(file, text);
       return file;
     };

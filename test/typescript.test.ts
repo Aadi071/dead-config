@@ -134,6 +134,30 @@ test("a setting that only new code would need is not used yet, and does not coun
   expect(report.together).toBeNull();
 });
 
+describe("settings that name files or packages of the project", () => {
+  test("they are not used yet when nothing changes without them", async () => {
+    const options = { ...FAST, types: undefined, strict: true, paths: { "@/*": ["./src/*"] }, rootDirs: ["./src", "./generated"] };
+    const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig(options) }), undefined, { only: ["paths", "rootDirs"] });
+    expect(verdicts(report)).toEqual({ paths: "not used yet", rootDirs: "not used yet" });
+    expect(result(report, "paths").reason).toBe("Nothing in this project needs it. New code that imports these names gets TS2307 without it");
+  });
+
+  test("they are needed when something uses them", async () => {
+    const files = { "src/a.ts": 'export { two } from "@/b";\n', "src/b.ts": "export const two: number = fromExample;\n", "node_modules/@types/example/index.d.ts": "declare const fromExample: number;\n" };
+    const options = { ...FAST, moduleResolution: "bundler", module: "esnext", types: ["example"], paths: { "@/*": ["./src/*"] } };
+    const report = await run(repo({ ...files, "tsconfig.json": tsconfig(options) }), undefined, { only: ["types", "paths"] });
+    expect(verdicts(report)).toEqual({ types: "needed", paths: "needed" });
+  });
+
+  // Found with axios.
+  test("an empty list of types repeats the default since TypeScript 6, but not before", async () => {
+    const files = { ...CODE, "tsconfig.json": tsconfig(FAST) };
+    const only = ["types"];
+    const [old, now] = await Promise.all([run(repo(files, { typescript: "typescript-5" }), undefined, { only }), run(repo(files), undefined, { only })]);
+    expect([verdicts(old).types, verdicts(now).types]).toEqual(["protects", "repeats"]);
+  });
+});
+
 // Found with tinybench.
 test("settings outside compilerOptions are named in a note", async () => {
   const more = { removeComments: true, newLine: "lf", compileOnSave: true, "ts-node": { strict: true } };

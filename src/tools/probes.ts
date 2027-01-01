@@ -21,6 +21,8 @@ export interface Probe {
   needs: Record<string, unknown>;
   /** Why the line is useful even when nothing depends on it. */
   keep?: string;
+  /** For a value that names things of the project itself, so the test cannot use it. Says what new code may need it for. */
+  project?: string;
   files: Record<string, string>;
 }
 
@@ -50,11 +52,11 @@ export function parseProbe(text: string, name: string): Probe {
   };
   let at = 1;
   for (; lines[at]?.startsWith("// ") && !lines[at]!.startsWith("// @file"); at++) {
-    const [, key, value] = /^\/\/ (other|example|needs|keep): (.+)$/.exec(lines[at]!) ?? [];
+    const [, key, value] = /^\/\/ (other|example|needs|keep|project): (.+)$/.exec(lines[at]!) ?? [];
     if (key === "other") probe.other = json(key, value!) as unknown[];
     else if (key === "example") probe.example = json(key, value!);
     else if (key === "needs") probe.needs = json(key, value!) as Record<string, unknown>;
-    else if (key === "keep") probe.keep = value!;
+    else if (key === "keep" || key === "project") probe[key] = value!;
     else probe.about = `${probe.about} ${lines[at]!.slice(3)}`.trim();
   }
   let file = `test${extension}`;
