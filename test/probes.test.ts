@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import { findInstalled } from "../dist/process.js";
@@ -37,6 +37,10 @@ async function compile(version: string, { setting, needs, files }: Probe, value:
   return { codes, seen: JSON.stringify([codes, generated]), removed: codes.some((code) => REMOVED.has(code)) };
 }
 
+/** On Linux, `A.ts` and `a.ts` are two files, so there is nothing to report. */
+const ONLY_WITHOUT_CASE = "forceConsistentCasingInFileNames";
+const caseMatters = !existsSync(path.join(ROOT, "PACKAGE.JSON"));
+
 describe("every test file shows the effect that its first line promises", () => {
   const probes = [...loadProbes([]).values()];
 
@@ -45,6 +49,7 @@ describe("every test file shows the effect that its first line promises", () => 
   });
 
   test.for(probes.map((probe) => [probe.setting, probe] as const))("%s", async ([, probe], { skip }) => {
+    if (caseMatters && probe.setting === ONLY_WITHOUT_CASE) skip("only on Windows and macOS");
     const { example } = probe;
     const other = typeof example === "boolean" ? !example : probe.other.find((one) => JSON.stringify(one) !== JSON.stringify(example));
     expect(other, "a value to compare with").toBeDefined();
