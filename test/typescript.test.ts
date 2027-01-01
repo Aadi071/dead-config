@@ -33,14 +33,31 @@ describe("F3, F4, F5, F6: one result for each line", () => {
   });
 });
 
+// Found with ofetch. Each of these was once called "no effect".
+describe("settings that only seem to do nothing", () => {
+  test.for([["TypeScript 5", "typescript-5"], ["TypeScript 7", "typescript"]])("declaration errors with noEmit, %s", async ([, typescript]) => {
+    const options = { ...FAST, strict: true, declaration: true, isolatedDeclarations: true };
+    const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig(options) }, { typescript: typescript! }), undefined, { only: ["isolatedDeclarations"] });
+    expect(result(report, "isolatedDeclarations")).toMatchObject({ verdict: "protects", reason: expect.stringMatching(/TS90(07|13)/) });
+    const plain = await run(repo({ ...CODE, "tsconfig.json": tsconfig({ ...FAST, declaration: true }) }, { typescript: typescript! }), undefined, { only: ["declaration"] });
+    expect(result(plain, "declaration")).toMatchObject({ verdict: "protects", reason: expect.stringContaining("TS4094") });
+  });
+
+  test("esModuleInterop next to allowSyntheticDefaultImports", async () => {
+    const options = { ...FAST, strict: true, module: "nodenext", esModuleInterop: false, allowSyntheticDefaultImports: true };
+    const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig(options) }, { typescript: "typescript-5" }), undefined, { only: ["esModuleInterop"] });
+    // Not "your other settings make it do nothing": new code can need it.
+    expect(result(report, "esModuleInterop").reason).toBe("Nothing in this project needs it. Without it, new code that does gets TS2349");
+  });
+});
+
 describe("F7: lines are also checked together", () => {
-  test("two lines that cover for each other cannot both go", async () => {
+  test("strict is not called unused when its parts are listed too, but the parts are", async () => {
     const files = { ...CODE, "tsconfig.json": tsconfig({ strictNullChecks: true, strict: true, noImplicitAny: true, strictFunctionTypes: true, strictBindCallApply: true, strictPropertyInitialization: true, noImplicitThis: true, alwaysStrict: true, useUnknownInCatchVariables: true, strictBuiltinIteratorReturn: true, ...FAST }) };
-    const report = await run(repo(files, { typescript: "typescript-5" }), undefined, { only: ["strictNullChecks", "strict"] });
-    expect(verdicts(report)).toEqual({ strictNullChecks: "repeats", strict: "no effect" });
+    const report = await run(repo(files, { typescript: "typescript-5" }), undefined, { only: ["strictNullChecks", "strict", "noImplicitAny"] });
+    expect(verdicts(report)).toEqual({ strictNullChecks: "repeats", strict: "unknown", noImplicitAny: "repeats" });
     expect(result(report, "strictNullChecks").reason).toBe('"strict" already does this');
-    expect(report.together).toMatchObject({ same: false, remove: [{ name: "strictNullChecks" }], keep: [{ name: "strict" }] });
-    expect(text(report)).toContain("But not all of them can go at the same time");
+    expect(report.together).toMatchObject({ same: true, remove: [{ name: "strictNullChecks" }, { name: "noImplicitAny" }], keep: [] });
   });
 
   test("lines that have nothing to do with each other can", async () => {

@@ -66,7 +66,7 @@ The exit code is 0 when every line does something, or may do something. It is 1 
 
 **"Protects you" is the reason for this tool.** `noImplicitReturns` does nothing in clean code, and deleting it would still be a mistake. So each line that changed nothing is tried again on a few lines of code that show its effect. There are such [test files](docs/test-files.md) for more than 50 TypeScript settings. A setting without one is "unknown", and never "unused".
 
-**Lines are also checked together.** `strict` and `strictNullChecks` can each look unused, because the other one does the job. Then the report says which of them can go at the same time.
+**Lines are also checked together.** When an ESLint config sets the same rule in two places, each of them can look unused, because the other one does the job. Then the report says which of them can go at the same time.
 
 ## TypeScript
 

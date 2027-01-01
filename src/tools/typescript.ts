@@ -28,6 +28,8 @@ const GOES_ON = new Set(["TS5023", "TS5024", "TS5025", "TS6046"]);
 const NO_FILES = new Set(["TS18002", "TS18003"]);
 
 const CANARY = "dead-config-canary.ts";
+/** With "noEmit", TypeScript reports these only when there is no other error. */
+const DECLARATION_ERROR = /^TS(?:9\d{3}|4094)$/;
 const LINE = /^(?:(.+?)\((\d+),(\d+)\): )?error (TS\d+): (.*)$/;
 
 type Compiler = (args: string[], cwd: string) => ReturnType<typeof run>;
@@ -264,7 +266,14 @@ class TypeScriptConfig implements OpenConfig {
     const { problems, files } = await this.#compile(file, { root });
     this.#context.remove(file);
     if (!problems.some((problem) => problem.file?.endsWith(CANARY))) return undefined;
-    const rest = problems.filter((problem) => !problem.file?.endsWith(CANARY)).map((problem) => ({ ...problem, ...(problem.file && { file: path.basename(problem.file) }) }));
+    const isCanary = (problem: Problem): boolean => !!problem.file?.endsWith(CANARY);
+    if (probe.codes.some((code) => DECLARATION_ERROR.test(code)) && problems.every(isCanary)) {
+      // The canary itself hides them, so once more without it.
+      const alone = write(original, edit(config, ["files"], own.map((name) => path.join(root, name).replaceAll("\\", "/"))));
+      problems.push(...(await this.#compile(alone, { root })).problems);
+      this.#context.remove(alone);
+    }
+    const rest = problems.filter((problem) => !isCanary(problem)).map((problem) => ({ ...problem, ...(problem.file && { file: path.basename(problem.file) }) }));
     return { problems: rest, seen: JSON.stringify([rest.map(({ file: name, line, column, code }) => [name, line, column, code]), files]) };
   }
 
@@ -356,7 +365,9 @@ class TypeScriptConfig implements OpenConfig {
       if (changed?.seen !== on.seen) return { rank: 3, verdict: "repeats", reason: await this.#whoRepeats(probe, name, value) };
       if (!(await this.#works(probe, value, other))) return { rank: 1, verdict: "unknown", reason: "Nothing changed here. The test file shows no difference for this value" };
       const by = await this.#whoHides(probe, name, other);
-      return { rank: 4, verdict: "no effect", reason: by ? `It does nothing together with ${by}` : "Your other settings make it do nothing" };
+      // One test file does not cover everything that a setting does, so a reason is needed.
+      if (!by) return { rank: 1, verdict: "unknown", reason: "Nothing changed here. The test file shows no difference with your other settings" };
+      return { rank: 4, verdict: "no effect", reason: `It does nothing together with ${by}` };
     }
     const missing = (from: Problem[], list: Problem[]): string[] => {
       const id = ({ file, line, code }: Problem): string => `${file}:${line}:${code}`;
