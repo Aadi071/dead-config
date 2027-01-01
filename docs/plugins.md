@@ -44,7 +44,8 @@ interface OpenConfig {
 |---|---|
 | `repeats` | The final value is the same without the line |
 | `protects` | New code would be treated differently |
-| `no effect` | It is known that new code would be treated the same, or that nothing here uses the line |
+| `no effect` | It is known that new code would be treated the same |
+| `not used yet` | Nothing here uses the line, but new code may |
 | `unknown` | Anything else |
 
 Without `look`, every such line is "unknown". **When in doubt, say `unknown`.** Somebody may delete a line because of your answer.

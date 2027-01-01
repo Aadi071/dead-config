@@ -133,7 +133,7 @@ class ESLintConfig implements OpenConfig {
     const options = changes.find(({ before, after }) => before[0] === after[0]);
     if (options) return { verdict: "protects", reason: `No problems today, but without it the rule has other options for ${where(options.files)}` };
     const { before, after, files } = changes[0]!;
-    return { verdict: "no effect", reason: `It ${before[0] ? "makes the rule a warning" : "turns the rule off"}, but the rule finds nothing here. Without it, the rule is "${level(after)}" for ${where(files)}` };
+    return { verdict: "not used yet", reason: `It ${before[0] ? "makes the rule a warning" : "turns the rule off"}, but the rule finds nothing here. Without it, the rule is "${level(after)}" for ${where(files)}` };
   }
 
   /** The final settings are the same without this line. Is it repeated, or never used? */
@@ -161,9 +161,9 @@ class ESLintConfig implements OpenConfig {
     }
     // The user chose the files, so this says nothing about the others.
     if (reached <= 0 && this.#context.files.length) return { verdict: "not checked", reason: "It may be for files that --files leaves out" };
-    if (reached === 0) return { verdict: "no effect", reason: "It is for files that this check did not find any of" };
+    if (reached === 0) return { verdict: "not used yet", reason: "It is for files that this check did not find any of" };
     if (reached > 0) return { verdict: "no effect", reason: "A later part of the config sets the rule again" };
-    return { verdict: "no effect", reason: "It is for files that were not found, or a later part of the config sets the rule again" };
+    return { verdict: "not used yet", reason: "It is for files that were not found, or a later part of the config sets the rule again" };
   }
 
   about({ name }: Setting): { link?: string } {

@@ -34,7 +34,7 @@ test.for([["9", "eslint-9"], ["10", "eslint"]])("every rule has a result, with E
   expect(at(report, 7)).toEqual(["protects", "No problems today, but it would report new ones. Without it, the rule is off for 2 files"]);
   expect(at(report, 8)).toEqual(["repeats", "The rule is off without it too"]);
   expect(at(report, 9)).toEqual(["no effect", "A later part of the config sets the rule again"]);
-  expect(at(report, 12)).toEqual(["no effect", "It is for files that this check did not find any of"]);
+  expect(at(report, 12)).toEqual(["not used yet", "It is for files that this check did not find any of"]);
   expect(at(report, 13)[0]).toBe("protects");
   expect(report.results).toHaveLength(9);
   // Each "no-var" does the job of the other.
@@ -44,6 +44,13 @@ test.for([["9", "eslint-9"], ["10", "eslint"]])("every rule has a result, with E
 test("a rule for files that --files leaves out is never called unused", async () => {
   const report = await run(repo(PROJECT, { eslint: "eslint" }), "eslint.config.js", { files: ["src/**/*.js"], only: ["no-alert"] });
   expect(result(report, "no-alert").verdict).toBe("not checked");
+});
+
+test("turning a rule off that finds nothing is not used yet", async () => {
+  const config = 'export default [{ rules: { "no-var": "error" } }, { rules: { "no-var": "off" } }];\n';
+  const report = await run(repo({ ...PROJECT, "eslint.config.js": config }, { eslint: "eslint" }), "eslint.config.js");
+  expect(at(report, 1)[0]).toBe("no effect");
+  expect(report.results[1]).toMatchObject({ verdict: "not used yet", reason: expect.stringContaining("the rule finds nothing here") });
 });
 
 test("F2: random results stop the check", async () => {

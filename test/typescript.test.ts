@@ -47,7 +47,7 @@ describe("settings that only seem to do nothing", () => {
     const options = { ...FAST, strict: true, module: "nodenext", esModuleInterop: false, allowSyntheticDefaultImports: true };
     const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig(options) }, { typescript: "typescript-5" }), undefined, { only: ["esModuleInterop"] });
     // Not "your other settings make it do nothing": new code can need it.
-    expect(result(report, "esModuleInterop").reason).toBe("Nothing in this project needs it. Without it, new code that does gets TS2349");
+    expect(result(report, "esModuleInterop")).toMatchObject({ verdict: "not used yet", reason: "Nothing in this project needs it. Without it, new code that does gets TS2349" });
   });
 });
 
@@ -114,6 +114,14 @@ test("comments, commas at the end and a BOM are no problem", async () => {
   const config = '\uFEFF{\n  // All of it\n  "compilerOptions": {\n    "noEmit": true, /* no files */\n    "strict": true, // the default\n  },\n  "include": ["src"],\n}\n';
   const report = await run(repo({ ...CODE, "tsconfig.json": config }), undefined, { only: ["strict"] });
   expect(result(report, "strict")).toMatchObject({ line: 5, verdict: "repeats" });
+});
+
+// Found with redux-thunk, where such a line was called "no effect".
+test("a setting that only new code would need is not used yet, and does not count as unused", async () => {
+  const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig({ jsx: "preserve", strict: true, ...FAST }) }), undefined, { only: ["jsx", "strict"] });
+  expect(result(report, "jsx")).toMatchObject({ verdict: "not used yet", reason: "Nothing in this project needs it. Without it, new code that does gets TS17004" });
+  expect(text(report)).toContain("1 of 2 lines changed nothing when removed: strict\nNot needed today, but new code may need: jsx");
+  expect(report.together).toBeNull();
 });
 
 // Found with tinybench.

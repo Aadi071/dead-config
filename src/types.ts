@@ -34,7 +34,7 @@ export interface Measurement {
 }
 
 /** From "can go" to "has to stay". */
-export const VERDICTS = ["repeats", "no effect", "unknown", "not checked", "protects", "needed"] as const;
+export const VERDICTS = ["repeats", "no effect", "not used yet", "unknown", "not checked", "protects", "needed"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 /** What a tool says about a line whose removal changed nothing in the project. */

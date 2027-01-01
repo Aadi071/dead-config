@@ -51,7 +51,7 @@ npx dead-config tsconfig.json --only strict,jsx
 | `-e, --explain` | Also say what each setting is for, with a link |
 | `-f, --format` | `text` or `json`, which follows [`schema/report.schema.json`](schema/report.schema.json) |
 
-The exit code is 0 when every line does something, or may do something. It is 1 when at least one line changed nothing, and 2 when the check could not finish.
+The exit code is 0 when every line does something, or may do something. It is 1 when at least one line repeats the default or has no effect, and 2 when the check could not finish.
 
 ## What the results mean
 
@@ -60,7 +60,8 @@ The exit code is 0 when every line does something, or may do something. It is 1 
 | **needed** | Without the line, there are other errors or other generated files |
 | **protects you** | Nothing changes today, but the line would catch mistakes in new code |
 | **repeats the default** | The final value is the same without it: it is the default of your version, or comes from a preset, a base config or another line |
-| **no effect seen** | Nothing here uses it, or another setting makes it do nothing |
+| **no effect seen** | Another setting makes it do nothing |
+| **not used yet** | Nothing here needs it today, but new code may. For example, `jsx` in a project without JSX |
 | **not checked** | It is for editors or for what `tsc` prints, or for files that `--files` leaves out |
 | **unknown** | Nothing changed, but that is not enough to call it unused |
 

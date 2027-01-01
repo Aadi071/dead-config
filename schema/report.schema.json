@@ -19,7 +19,7 @@
         "properties": {
           "name": { "type": "string" },
           "line": { "type": "integer", "minimum": 1 },
-          "verdict": { "enum": ["repeats", "no effect", "unknown", "not checked", "protects", "needed"] },
+          "verdict": { "enum": ["repeats", "no effect", "not used yet", "unknown", "not checked", "protects", "needed"] },
           "reason": { "type": "string" },
           "note": { "type": "string", "description": "Something to know before the line is deleted" },
           "about": { "type": "string", "description": "What the setting is for" },

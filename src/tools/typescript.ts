@@ -322,7 +322,7 @@ class TypeScriptConfig implements OpenConfig {
 
   async look(setting: Setting, original: string, without: string): Promise<Look> {
     const look = await this.#look(setting, original, without);
-    const gone = look.verdict === "repeats" || look.verdict === "no effect";
+    const gone = ["repeats", "no effect", "not used yet"].includes(look.verdict);
     if (gone && this.#esbuild && ESBUILD.has(setting.name)) look.note = "esbuild, which Vite and tsx use, also reads this line. That was not checked";
     return look;
   }
@@ -384,7 +384,7 @@ class TypeScriptConfig implements OpenConfig {
     const [caught, allowed] = [missing(on.problems, off.problems), missing(off.problems, on.problems)];
     if (caught.length) return { rank: 0, verdict: "protects", reason: `No errors today, but it would catch new ones: ${caught.slice(0, 3).join(", ")}` };
     if (probe.keep) return { rank: 0, verdict: "protects", reason: probe.keep };
-    if (allowed.length) return { rank: 2, verdict: "no effect", reason: `Nothing in this project needs it. Without it, new code that does gets ${allowed.slice(0, 3).join(", ")}` };
+    if (allowed.length) return { rank: 2, verdict: "not used yet", reason: `Nothing in this project needs it. Without it, new code that does gets ${allowed.slice(0, 3).join(", ")}` };
     return { rank: 0, verdict: "protects", reason: "Nothing changed here, but it changes how other code is compiled" };
   }
 

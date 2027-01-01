@@ -6,13 +6,14 @@ export type Format = (typeof FORMATS)[number];
 const LABELS: Record<Verdict, string> = {
   repeats: "repeats the default",
   "no effect": "no effect seen",
+  "not used yet": "not used yet",
   unknown: "unknown",
   "not checked": "not checked",
   protects: "protects you",
   needed: "needed",
 };
 
-/** Lines that seem to do nothing. They are what the exit code is about. */
+/** Lines that do nothing. They are what the exit code is about. A line that is not used yet does not count, because new code can need it. */
 export const loose = ({ results }: Report): Result[] => results.filter(({ verdict }) => verdict === "repeats" || verdict === "no effect");
 
 /** Make characters visible that cannot be seen, or that change how the text around them is shown. */
@@ -53,6 +54,8 @@ export function text(report: Report, { width = 100, explain = false }: { width?:
     lines.push(`But not all of them can go at the same time. Together, these can: ${names(together.remove, results)}`);
     for (const { reason, ...setting } of together.keep) lines.push(`  Then keep ${names([setting], results)}. ${visible(reason)}`);
   }
+  const later = results.filter(({ verdict }) => verdict === "not used yet");
+  if (later.length) lines.push(`Not needed today, but new code may need: ${names(later, results)}`);
   for (const note of notes) lines.push(`Note: ${visible(note)}`);
   lines.push("", "No file was changed.");
   return lines.join("\n");
