@@ -49,6 +49,13 @@ export function settingsOf(text: string, name: string): Setting[] {
   return [...lines].map(([setting, line]) => ({ name: setting, line }));
 }
 
+/** Everything next to "compilerOptions". */
+export function outside(text: string): Setting[] {
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const all = (tree?.children ?? []).map((one) => ({ name: String(one.children?.[0]?.value), line: text.slice(0, one.offset).split("\n").length }));
+  return all.filter(({ name }) => name !== "compilerOptions");
+}
+
 /** Find what `extends` names, the way TypeScript does. */
 function resolveExtended(name: string, from: string): string | undefined {
   const isFile = (file: string): boolean => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;

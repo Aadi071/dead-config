@@ -7,7 +7,7 @@ import { originalName } from "../copies.js";
 import { findInstalled, run, type Installed } from "../process.js";
 import { SetupError, type ConfigTool, type Context, type Generated, type Look, type Measurement, type OpenConfig, type Problem, type Setting } from "../types.js";
 import { loadProbes, type Probe } from "./probes.js";
-import { edit, Family, merge, parseLoose, read, settingsOf, type Merged, type Options } from "./tsconfigs.js";
+import { edit, Family, merge, outside, parseLoose, read, settingsOf, type Merged, type Options } from "./tsconfigs.js";
 
 /** Settings that the compiler does not use while it checks or generates files. */
 const ELSEWHERE: Record<string, string> = {
@@ -21,6 +21,9 @@ const ESBUILD = new Set(["alwaysStrict", "baseUrl", "experimentalDecorators", "i
 
 /** Settings that often decide about others. */
 const DECIDING = ["extends", "strict", "noEmit", "module", "moduleResolution", "target", "composite", "checkJs", "allowJs", "isolatedModules", "verbatimModuleSyntax", "esModuleInterop", "declaration", "emitDeclarationOnly", "jsx"];
+
+/** More compiler options, to recognise them in the wrong place. Most others have a test file. */
+const OTHERS = ["baseUrl", "customConditions", "incremental", "jsxFactory", "jsxFragmentFactory", "jsxImportSource", "noEmitHelpers", "noLib", "paths", "preserveSymlinks", "rootDir", "rootDirs", "skipDefaultLibCheck", "sourceRoot", "tsBuildInfoFile", "typeRoots", "types"];
 
 /** The name of an option is wrong. TypeScript reports it and goes on. */
 const UNKNOWN_OPTION = /^Unknown compiler option '([^']+)'/;
@@ -103,6 +106,10 @@ class TypeScriptConfig implements OpenConfig {
     this.#dir = path.dirname(context.file);
     this.settings = settingsOf(this.#text, path.basename(context.file));
     this.#probes = loadProbes(context.probes);
+    const known = new Set([...this.#probes.keys(), ...Object.keys(ELSEWHERE), ...DECIDING, ...OTHERS]);
+    known.delete("extends");
+    const misplaced = outside(this.#text).filter(({ name }) => known.has(name));
+    if (misplaced.length) this.notes.push(`TypeScript ignores ${misplaced.map(({ name, line }) => `"${name}" in line ${line}`).join(" and ")}, because ${misplaced.length > 1 ? "they are" : "it is"} outside "compilerOptions"`);
     this.#family = new Family(context.file);
     this.#esbuild = findInstalled("esbuild", this.#dir) !== undefined;
     const others = context.alone ? [] : this.#family.members();

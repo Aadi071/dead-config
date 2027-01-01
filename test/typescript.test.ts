@@ -116,6 +116,15 @@ test("comments, commas at the end and a BOM are no problem", async () => {
   expect(result(report, "strict")).toMatchObject({ line: 5, verdict: "repeats" });
 });
 
+// Found with tinybench.
+test("settings outside compilerOptions are named in a note", async () => {
+  const more = { removeComments: true, newLine: "lf", compileOnSave: true, "ts-node": { strict: true } };
+  const report = await run(repo({ ...CODE, "tsconfig.json": tsconfig({ strict: true, ...FAST }, more) }), undefined, { only: ["strict"] });
+  expect(report.notes).toEqual(['TypeScript ignores "removeComments" in line 14 and "newLine" in line 15, because they are outside "compilerOptions"']);
+  expect(text(report)).toContain('Note: TypeScript ignores "removeComments"');
+  expect(verdicts(report)).toEqual({ strict: "repeats" });
+});
+
 test("F9: a new test file needs no code change", async () => {
   const dir = repo({ ...CODE, "tsconfig.json": tsconfig({ maxNodeModuleJsDepth: 2, ...FAST }) });
   const probes = folder();
