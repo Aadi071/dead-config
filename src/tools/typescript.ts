@@ -79,6 +79,17 @@ function collect(out: string, { options }: Merged, file: string, top?: string): 
   });
 }
 
+/** What happened to a test file. */
+interface Tried {
+  problems: Problem[];
+  seen: string;
+}
+
+const sorted = (options: Options): [string, unknown][] => Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1));
+
+/** Paths in these start at the config that they are written in, so an equal text can mean something else. */
+const RELATIVE = ["baseUrl", "paths", "rootDirs", "typeRoots"];
+
 class TypeScriptConfig implements OpenConfig {
   readonly settings: Setting[];
   readonly checked: string[] = [];
@@ -92,6 +103,10 @@ class TypeScriptConfig implements OpenConfig {
   readonly #probes: Map<string, Probe>;
   readonly #unknown = new Map<string, string>();
   readonly #behaviours = new Map<string, Promise<string>>();
+  readonly #tried = new Map<string, Promise<Tried | undefined>>();
+  /** What the unchanged config gave in each of the configs that are checked. */
+  readonly #before = new Map<string, { key: string; result: Measurement }>();
+  #original = "";
   readonly #esbuild: boolean;
   /** The configs that are checked: this one, and those that extend it. */
   #members: string[];
@@ -191,7 +206,8 @@ class TypeScriptConfig implements OpenConfig {
   }
 
   async measure(target: string): Promise<Measurement> {
-    const all = await this.#withMembers(target, async (config, member) => ({ member, config, ...(await this.#compile(config)), stop: "" }));
+    this.#original ||= target;
+    const all = await this.#withMembers(target, async (config, member) => ({ member, config, ...(await this.#measureOne(config, member, target)), stop: "" }));
     if (this.#first) {
       this.#first = false;
       for (const one of all) one.stop = await this.#whyStopped(one.member, one.problems, target);
@@ -214,6 +230,18 @@ class TypeScriptConfig implements OpenConfig {
       problems: kept.flatMap(({ member, problems }) => problems.map((problem) => ({ ...mark(member), ...problem }))),
       files: kept.flatMap(({ member, files }) => (files ?? []).map((file) => ({ ...mark(member), ...file }))),
     };
+  }
+
+  /** A config that overrides the removed line does not need to run again. The unchanged one always runs. */
+  async #measureOne(config: string, member: string, target: string): Promise<Measurement> {
+    const own = parseLoose(read(target)).compilerOptions ?? {};
+    const { options, files, include } = merge(config);
+    const key = JSON.stringify([sorted(options), files, include, RELATIVE.map((name) => own[name] ?? null)]);
+    const before = this.#before.get(member);
+    if (target !== this.#original && before?.key === key) return before.result;
+    const result = await this.#compile(config);
+    if (target === this.#original && !before) this.#before.set(member, { key, result });
+    return result;
   }
 
   /** TypeScript does not check types while the config or the syntax is wrong. Then every line would seem useless. */
@@ -260,7 +288,7 @@ class TypeScriptConfig implements OpenConfig {
   }
 
   /** What TypeScript does with a test file, as text. `undefined` when it did not check types. */
-  async #try(probe: Probe, original: string, text: string, write: Context["copy"]): Promise<{ problems: Problem[]; seen: string } | undefined> {
+  async #try(probe: Probe, original: string, text: string, write: Context["copy"]): Promise<Tried | undefined> {
     const root = this.#write(probe);
     const own = Object.keys(probe.files).filter((name) => /\.[mc]?[jt]sx?$/.test(name) && !name.includes("node_modules/") && !probe.files[name]!.startsWith("// not listed"));
     let config = edit(text, ["files"], [CANARY, ...own].map((name) => path.join(root, name).replaceAll("\\", "/")));
@@ -270,8 +298,22 @@ class TypeScriptConfig implements OpenConfig {
       if (name !== probe.setting) config = edit(config, ["compilerOptions", name], value);
     }
     const file = write(original, config);
+    // The same test with the same settings has the same result.
+    const key = JSON.stringify([probe.setting, path.dirname(file), sorted(merge(file).options)]);
+    let known = this.#tried.get(key);
+    if (!known) {
+      known = this.#tryOnce(probe, root, own, original, config, file, write);
+      this.#tried.set(key, known);
+    }
+    try {
+      return await known;
+    } finally {
+      this.#context.remove(file);
+    }
+  }
+
+  async #tryOnce(probe: Probe, root: string, own: string[], original: string, config: string, file: string, write: Context["copy"]): Promise<Tried | undefined> {
     const { problems, files } = await this.#compile(file, { root });
-    this.#context.remove(file);
     if (!problems.some((problem) => problem.file?.endsWith(CANARY))) return undefined;
     const isCanary = (problem: Problem): boolean => !!problem.file?.endsWith(CANARY);
     if (probe.codes.some((code) => DECLARATION_ERROR.test(code)) && problems.every(isCanary)) {
@@ -280,7 +322,11 @@ class TypeScriptConfig implements OpenConfig {
       problems.push(...(await this.#compile(alone, { root })).problems);
       this.#context.remove(alone);
     }
-    const rest = problems.filter((problem) => !isCanary(problem)).map((problem) => ({ ...problem, ...(problem.file && { file: path.basename(problem.file) }) }));
+    const rest = problems.filter((problem) => !isCanary(problem)).map(({ file: name, ...problem }) => ({
+      ...problem,
+      // Errors in the config itself have no line. Its name says nothing here.
+      ...(name && problem.line !== undefined && { file: path.basename(name) }),
+    }));
     return { problems: rest, seen: JSON.stringify([rest.map(({ file: name, line, column, code }) => [name, line, column, code]), files]) };
   }
 
@@ -299,7 +345,7 @@ class TypeScriptConfig implements OpenConfig {
     const seen = new Set<string>();
     const all = await this.#withMembers(target, async (config, member) => {
       const { types: _types, ...options } = merge(member).options;
-      const key = JSON.stringify(Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1)));
+      const key = JSON.stringify(sorted(options));
       if (seen.has(key)) return undefined;
       seen.add(key);
       return { value: await work(config, member) };
@@ -343,14 +389,33 @@ class TypeScriptConfig implements OpenConfig {
     const changed = this.#context.copy(this.#context.file, this.#change(this.#text, name, other));
     const looks: (Look & { rank: number })[] = [];
     try {
-      const run = (target: string): Promise<({ problems: Problem[]; seen: string } | undefined)[]> => this.#distinct(target, (config, member) => this.#try(probe, member, read(config), this.#context.copy));
-      const [a, b, c] = await Promise.all([run(original), run(without), run(changed)]);
-      for (const [i, on] of a.entries()) looks.push(await this.#judge(setting, probe, value, other, on, b[i], c[i]));
+      for (const member of this.#members) {
+        const [on, off] = await Promise.all([this.#tryIn(member, probe, original), this.#tryIn(member, probe, without)]);
+        const same = on && off && on.seen === off.seen;
+        const look = await this.#judge(setting, probe, value, other, on, off, same ? await this.#tryIn(member, probe, changed) : undefined);
+        looks.push(look);
+        // Nothing that comes later can change this answer.
+        if (look.rank === 0) break;
+      }
     } finally {
       this.#context.remove(changed);
     }
     const { rank: _rank, ...look } = looks.sort((one, two) => one.rank - two.rank)[0]!;
     return look;
+  }
+
+  /** A test in a config that builds on a copy of the target. */
+  async #tryIn(member: string, probe: Probe, target: string): Promise<Tried | undefined> {
+    const copies: string[] = [];
+    try {
+      const config = this.#family.copy(member, target, (original, text) => {
+        copies.push(this.#context.copy(original, text));
+        return copies.at(-1)!;
+      });
+      return await this.#try(probe, member, read(config), this.#context.copy);
+    } finally {
+      this.#context.remove(...copies);
+    }
   }
 
   /** Whether this file is only a base, and all configs that build on it have the same value without the line. */
@@ -442,9 +507,10 @@ class TypeScriptConfig implements OpenConfig {
     if (!this.#members.includes(this.#context.file)) return undefined;
     const own = new Set(this.settings.map((setting) => setting.name));
     if (parseLoose(this.#text).extends) own.add("extends");
-    const found = await Promise.all(DECIDING.filter((one) => one !== name && own.has(one)).map(async (one) => ((await differs(this.#change(this.#text, one, undefined))) ? one : undefined)));
-    const by = found.find(Boolean);
-    return by === "extends" ? this.#extended() : by && `"${by}"`;
+    for (const one of DECIDING.filter((one) => one !== name && own.has(one))) {
+      if (await differs(this.#change(this.#text, one, undefined))) return one === "extends" ? this.#extended() : `"${one}"`;
+    }
+    return undefined;
   }
 }
 
