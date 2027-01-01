@@ -1,0 +1,64 @@
+{
+  "name": "dead-config",
+  "version": "0.1.0",
+  "description": "Find config lines that change nothing when you remove them, and lines that only look unused.",
+  "keywords": [
+    "tsconfig",
+    "typescript",
+    "eslint",
+    "eslint-config",
+    "configuration",
+    "cleanup",
+    "developer-experience"
+  ],
+  "license": "MIT",
+  "author": "Aadi071",
+  "homepage": "https://github.com/Aadi071/dead-config#readme",
+  "bugs": "https://github.com/Aadi071/dead-config/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aadi071/dead-config.git"
+  },
+  "type": "module",
+  "bin": {
+    "dead-config": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "probes",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "npm run build && tsc",
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.29.21",
+    "jsonc-parser": "^3.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "ajv": "^8.21.0",
+    "eslint": "^10.17.0",
+    "eslint-9": "npm:eslint@^9.39.5",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "typescript-5": "npm:typescript@^5.9.3",
+    "typescript-6": "npm:typescript@^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

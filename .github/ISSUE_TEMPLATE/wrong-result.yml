@@ -1,0 +1,26 @@
+name: Wrong result
+description: A line is called unused although it does something, or the other way round
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `dead-config`
+      description: Remove anything private first
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: config
+    attributes:
+      label: The config file, or the lines that matter
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what the line does for you
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of dead-config, Node, and TypeScript or ESLint

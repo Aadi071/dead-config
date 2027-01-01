@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "dead-config report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["config", "tool", "version", "checked", "results", "together", "notes"],
+  "properties": {
+    "config": { "type": "string", "description": "Name of the config file" },
+    "tool": { "type": "string", "description": "Such as \"TypeScript\"" },
+    "version": { "type": "string", "description": "The version that is installed in the project. Defaults depend on it" },
+    "checked": { "type": "array", "items": { "type": "string" }, "description": "What the results are based on" },
+    "results": {
+      "type": "array",
+      "description": "One for each line, in the order of the file",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "line", "verdict", "reason"],
+        "properties": {
+          "name": { "type": "string" },
+          "line": { "type": "integer", "minimum": 1 },
+          "verdict": { "enum": ["repeats", "no effect", "unknown", "not checked", "protects", "needed"] },
+          "reason": { "type": "string" },
+          "note": { "type": "string", "description": "Something to know before the line is deleted" },
+          "about": { "type": "string", "description": "What the setting is for" },
+          "link": { "type": "string" }
+        }
+      }
+    },
+    "together": {
+      "description": "All lines that seem to do nothing, removed at the same time. Null with fewer than two of them",
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["same", "remove", "keep"],
+          "properties": {
+            "same": { "type": "boolean" },
+            "remove": { "type": "array", "items": { "$ref": "#/definitions/setting" } },
+            "keep": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "line", "reason"],
+                "properties": { "name": { "type": "string" }, "line": { "type": "integer" }, "reason": { "type": "string" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  },
+  "definitions": {
+    "setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "line"],
+      "properties": { "name": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } }
+    }
+  }
+}
